@@ -5,27 +5,42 @@ set -euo pipefail
 
 # Checks if the correct number of arguments were provided
 if [ "$#" -ne 1 ]; then
-    echo "Usage: $0 <remote_server>"
+    echo "Usage: $0 <remote_server>" >&2
     exit 1
 fi
 
-# Stores the arguements in variables
+# Stores the arguments in variables
 REMOTE_SERVER=$1
 
-# Extracts the information about the cert
-CERT=$(openssl s_client -servername "$REMOTE_SERVER" -connect "$REMOTE_SERVER:443" </dev/null 2>/dev/null)
+# Creates the output directory and saves the full certificate chain
+mkdir -p ./certs
+CHAIN_FILE="./certs/${REMOTE_SERVER}-chain.pem"
+openssl s_client -showcerts -servername "$REMOTE_SERVER" -connect "$REMOTE_SERVER:443" </dev/null 2>/dev/null > "$CHAIN_FILE"
 
-# Formats ready for output
-SERIAL=$(openssl x509 -noout -serial <<< "$CERT" | sed 's/^serial=//')
-NOT_AFTER=$(openssl x509 -noout -enddate <<< "$CERT" | sed 's/^notAfter=//')
-ISSUER=$(openssl x509 -noout -issuer <<< "$CERT" | sed 's/^issuer=//')
-SANS=$(openssl x509 -noout -ext subjectAltName <<< "$CERT" | tr -d '\n' | sed 's/^X509v3 Subject Alternative Name:[[:space:]]*//')
-FP_SHA256=$(openssl x509 -noout -fingerprint -sha256 <<< "$CERT" | sed 's/^.*Fingerprint=//')
+# Extracts the leaf certificate from the chain
+LEAF_CERT=$(awk '
+  /-----BEGIN CERTIFICATE-----/ { in_cert=1; cert=""; }
+  in_cert { cert = cert $0 ORS; }
+  /-----END CERTIFICATE-----/ {
+    print cert;
+    exit;
+  }
+' "$CHAIN_FILE")
 
-# Ouputs the data in the terminal
+# Verifies that a certificate was successfully retrieved
+if [ -z "$LEAF_CERT" ]; then
+    echo "Failed to retrieve certificate from $REMOTE_SERVER:443" >&2
+    exit 1
+fi
+
+# Formats certificate fields ready for output
+SERIAL=$(openssl x509 -noout -serial <<< "$LEAF_CERT" | sed 's/^serial=//')
+NOT_AFTER=$(openssl x509 -noout -enddate <<< "$LEAF_CERT" | sed 's/^notAfter=//')
+ISSUER=$(openssl x509 -noout -issuer <<< "$LEAF_CERT" | sed 's/^issuer=//')
+SANS=$(openssl x509 -noout -ext subjectAltName <<< "$LEAF_CERT" \
+  | awk 'NR==2 { gsub(/^[[:space:]]+/, ""); print }')
+FP_SHA256=$(openssl x509 -noout -fingerprint -sha256 <<< "$LEAF_CERT" | sed 's/^.*Fingerprint=//')
+
+# Outputs the data in the terminal
 printf "Server: %s\nSerial: %s\nExpires: %s\nSANs: %s\nIssuer: %s\nSHA256: %s\n" \
   "$REMOTE_SERVER" "$SERIAL" "$NOT_AFTER" "$SANS" "$ISSUER" "$FP_SHA256"
-
-# Saves the data
-mkdir -p ./certs
-echo | openssl s_client -showcerts -servername "$REMOTE_SERVER" -connect "$REMOTE_SERVER":443 2>/dev/null > "./certs/${REMOTE_SERVER}-chain.pem"
