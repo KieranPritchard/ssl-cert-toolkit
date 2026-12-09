@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+if [ "$#" -ne 1 ]; then
+    echo "Usage: $0 <remote_server>" >&2
+    exit 1
+fi
+
+REMOTE_SERVER=$1
+
+mkdir -p ./certs
+CHAIN_FILE="./certs/${REMOTE_SERVER}-chain.pem"
+
+# Fetch the full certificate chain and extract the leaf certificate
+openssl s_client -showcerts -servername "$REMOTE_SERVER" -connect "$REMOTE_SERVER:443" </dev/null 2>/dev/null > "$CHAIN_FILE"
+
+LEAF_CERT=$(awk '
+  /-----BEGIN CERTIFICATE-----/ { in_cert=1; cert=""; }
+  in_cert { cert = cert $0 ORS; }
+  /-----END CERTIFICATE-----/ {
+    print cert;
+    exit;
+  }
+' "$CHAIN_FILE")
+
+if [ -z "$LEAF_CERT" ]; then
+    echo "Failed to retrieve certificate from $REMOTE_SERVER:443" >&2
+    exit 1
+fi
+
+# Extract expiration string and convert to Unix epoch seconds
+NOT_AFTER=$(openssl x509 -noout -enddate <<< "$LEAF_CERT" | sed 's/^notAfter=//')
+EXPIRY_EPOCH=$(date -u -d "$NOT_AFTER" +%s 2>/dev/null || date -j -f "%b %d %T %Y %Z" "$NOT_AFTER" +%s)
+TODAY_EPOCH=$(date -u +%s)
+
+echo "Certificate expires: $NOT_AFTER"
+
+if (( TODAY_EPOCH >= EXPIRY_EPOCH )); then
+    echo "Certificate has expired or expires today."
+else
+    echo "Certificate is still valid."
+fi
