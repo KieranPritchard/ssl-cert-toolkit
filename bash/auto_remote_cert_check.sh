@@ -3,10 +3,14 @@
 # Sets up error handling
 set -euo pipefail
 
-# Defines the usage of the program
-if [ "$#" -ne 1 ]; then
+usage() {
     echo "Usage: $0 <remote_server>" >&2
     exit 1
+}
+
+# Defines the usage of the program
+if [ "$#" -ne 1 ]; then
+    usage
 fi
 
 # Stores the remote server

@@ -3,10 +3,14 @@
 # Sets up error catching
 set -euo pipefail
 
-# Checks if the correct number of arguments were provided
-if [ "$#" -ne 1 ]; then
+usage() {
     echo "Usage: $0 <remote_server>" >&2
     exit 1
+}
+
+# Checks if the correct number of arguments were provided
+if [ "$#" -ne 1 ]; then
+    usage
 fi
 
 # Stores the arguments in variables
@@ -44,3 +48,5 @@ FP_SHA256=$(openssl x509 -noout -fingerprint -sha256 <<< "$LEAF_CERT" | sed 's/^
 # Outputs the data in the terminal
 printf "Server: %s\nSerial: %s\nExpires: %s\nSANs: %s\nIssuer: %s\nSHA256: %s\n" \
   "$REMOTE_SERVER" "$SERIAL" "$NOT_AFTER" "$SANS" "$ISSUER" "$FP_SHA256"
+
+exit 0

@@ -19,6 +19,9 @@ hostname="${3:-}"
 
 # Checks if there is a cert
 [[ -f "$cert" ]] || { echo "Error: certificate not found: $cert" >&2; exit 1; }
+if [[ -n "$intermediate" ]]; then
+  [[ -f "$intermediate" ]] || { echo "Error: intermediate not found: $intermediate" >&2; exit 1; }
+fi
 
 # Outputs dates 
 echo "=== Dates ==="
@@ -53,3 +56,5 @@ if [[ -n "$intermediate" ]]; then
 else
   openssl verify "$cert" || true
 fi
+
+exit 0
