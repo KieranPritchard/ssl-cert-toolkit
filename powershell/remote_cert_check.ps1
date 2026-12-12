@@ -1,4 +1,4 @@
-# Function to test web urls re
+# Function to validate HTTPS URLs
 function Test-WebUrl {
     # Defines the parameters
     param([string]$Url)
@@ -11,7 +11,7 @@ function Test-WebUrl {
         $Url,
         [System.UriKind]::Absolute,
         [ref]$uri
-    ) -and $uri.Scheme -in 'http', 'https'
+    ) -and $uri.Scheme -eq 'https' -and -not [string]::IsNullOrWhiteSpace($uri.Host)
 }
 
 # Loops until a valid URL is entered
@@ -20,22 +20,30 @@ while ($true) {
     $url = Read-Host -Prompt "Enter the target server"
 
     # Tests the url
-    Test-WebUrl $url
+    if (Test-WebUrl -Url $url) {
+        break
+    }
+
+    Write-Host "Please enter a valid HTTPS URL." -ForegroundColor Yellow
 }
 
-# Creates a new tcp object
+# Parses the validated URL
+$targetUri = [System.Uri]$url
+
+# Creates a new TCP object
 $tcp = [System.Net.Sockets.TcpClient]::new()
+$ssl = $null
 
 # Starts an error handling block
 try {
     # Connects to the host
-    $tcp.Connect($url, 443)
+    $tcp.Connect($targetUri.DnsSafeHost, $targetUri.Port)
 
-    # Creates an ssl object 
+    # Creates an SSL object
     $ssl = [System.Net.Security.SslStream]::new($tcp.GetStream())
     
     # Authenticates the client
-    $ssl.AuthenticateAsClient($hostName)
+    $ssl.AuthenticateAsClient($targetUri.DnsSafeHost)
 
     # Validates the cert
     $cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new(
@@ -46,7 +54,7 @@ try {
     $cert | Select-Object Subject, Issuer, NotBefore, NotAfter, Thumbprint
 }
 finally {
-    # Cleans the file
-    if ($ssl) { $ssl.Dispose() }
+    # Releases the connection resources
+    if ($null -ne $ssl) { $ssl.Dispose() }
     $tcp.Dispose()
 }
