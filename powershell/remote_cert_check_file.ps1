@@ -27,17 +27,23 @@ while ($true) {
     Write-Host "Please enter a valid file path." -ForegroundColor Yellow
 }
 
-# Checks each URL from the file
+# Stores the variables needed for the loop to work
 $lineNumber = 0
 $urlCount = 0
 $hasErrors = $false
+
+# Loops over each line in the file
 foreach ($line in Get-Content -LiteralPath $path) {
+    # Increates the line number
     $lineNumber++
+
+    # Extracts the url
     $url = $line.Trim()
     if ([string]::IsNullOrWhiteSpace($url)) {
         continue
     }
 
+    # Increases the url count
     $urlCount++
     if (-not (Test-WebUrl -Url $url)) {
         Write-Error -ErrorAction Continue "Line $lineNumber is not a valid HTTPS URL: $url"
