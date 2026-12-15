@@ -14,7 +14,7 @@ function Test-WebUrl {
     ) -and $uri.Scheme -eq 'https' -and -not [string]::IsNullOrWhiteSpace($uri.Host)
 }
 
-# Loops untile a valid file path is entered
+# Loops until a valid file path is entered
 while ($true) {
     # Stores the path
     $path = Read-Host -Prompt "Please enter the file path of the target file: "
@@ -24,5 +24,70 @@ while ($true) {
         break
     }
 
-     Write-Host "Please enter a valid file path." -ForegroundColor Yellow
+    Write-Host "Please enter a valid file path." -ForegroundColor Yellow
 }
+
+# Checks each URL from the file
+$lineNumber = 0
+$urlCount = 0
+$hasErrors = $false
+foreach ($line in Get-Content -LiteralPath $path) {
+    $lineNumber++
+    $url = $line.Trim()
+    if ([string]::IsNullOrWhiteSpace($url)) {
+        continue
+    }
+
+    $urlCount++
+    if (-not (Test-WebUrl -Url $url)) {
+        Write-Error -ErrorAction Continue "Line $lineNumber is not a valid HTTPS URL: $url"
+        $hasErrors = $true
+        continue
+    }
+
+    # Parses the validated URL
+    $targetUri = [System.Uri]$url
+
+    # Creates a new TCP object
+    $tcp = [System.Net.Sockets.TcpClient]::new()
+    $ssl = $null
+
+    try {
+        # Connects to the host
+        $tcp.Connect($targetUri.DnsSafeHost, $targetUri.Port)
+
+        # Creates an SSL object
+        $ssl = [System.Net.Security.SslStream]::new($tcp.GetStream())
+
+        # Authenticates the client
+        $ssl.AuthenticateAsClient($targetUri.DnsSafeHost)
+
+        # Outputs the certificate details
+        $cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new(
+            $ssl.RemoteCertificate
+        )
+        $cert | Select-Object `
+            @{Name = 'URL'; Expression = { $url }}, `
+            Subject, Issuer, NotBefore, NotAfter, Thumbprint
+    }
+    catch {
+        Write-Error -ErrorAction Continue "Failed to check certificate for '$url': $($_.Exception.Message)"
+        $hasErrors = $true
+    }
+    finally {
+        # Releases the connection resources
+        if ($null -ne $ssl) { $ssl.Dispose() }
+        $tcp.Dispose()
+    }
+}
+
+if ($urlCount -eq 0) {
+    Write-Error -ErrorAction Continue "No HTTPS URLs found in: $path"
+    exit 1
+}
+
+if ($hasErrors) {
+    exit 1
+}
+
+exit 0
