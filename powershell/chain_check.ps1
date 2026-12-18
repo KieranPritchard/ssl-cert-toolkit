@@ -1,36 +1,59 @@
-# Allows the user enter the mode to be used
-$mode = Read-Host "Mode (local or remote)"
+# Allows the user to enter the mode to be used
+$mode = Read-Host -Prompt "Mode (local or remote)"
 
-# Checks if a correct name
+# Checks the selected mode
 if ($mode -eq "local") {
-    # Allows the users to enter their data
-    $cert = Read-Host "Certificate path"
-    $intermediate = Read-Host "Intermediate path (leave blank if none)"
+    # Allows the user to enter the certificate paths
+    $cert = Read-Host -Prompt "Certificate path"
+    $intermediate = Read-Host -Prompt "Intermediate path (leave blank if none)"
 
-    # Checks if there is not a cert
-    if (-not (Test-Path $cert)) { Write-Host "Cert not found"; exit 1 }
+    # Checks for the certificate
+    if (-not (Test-Path -LiteralPath $cert -PathType Leaf)) {
+        Write-Error "Error: certificate not found: $cert"
+        exit 1
+    }
 
-    # Checks for an intermeident
+    # Checks for the intermediate certificate
     if ($intermediate) {
-        if (-not (Test-Path $intermediate)) { Write-Host "Intermediate not found"; exit 1 }
+        if (-not (Test-Path -LiteralPath $intermediate -PathType Leaf)) {
+            Write-Error "Error: intermediate not found: $intermediate"
+            exit 1
+        }
+
         openssl verify -untrusted $intermediate $cert
+        exit $LASTEXITCODE
     }
     else {
         openssl verify $cert
+        exit $LASTEXITCODE
     }
 }
 elseif ($mode -eq "remote") {
     # Reads in the domain and port
-    $domain = Read-Host "Domain"
-    $port = Read-Host "Port (default 443)"
-    
-    # Validates the port
-    if (-not $port) { $port = 443 }
+    $domain = Read-Host -Prompt "Domain"
+    $portInput = Read-Host -Prompt "Port (default 443)"
 
-    # Runs ssl
+    if ([string]::IsNullOrWhiteSpace($domain)) {
+        Write-Error "Error: domain cannot be empty"
+        exit 1
+    }
+
+    # Validates the port
+    $port = 443
+    if (-not [string]::IsNullOrWhiteSpace($portInput)) {
+        $parsedPort = 0
+        if (-not [int]::TryParse($portInput, [ref]$parsedPort) -or $parsedPort -lt 1 -or $parsedPort -gt 65535) {
+            Write-Error "Error: port must be a number between 1 and 65535"
+            exit 1
+        }
+        $port = $parsedPort
+    }
+
+    # Displays the remote certificate chain
     "" | openssl s_client -connect "${domain}:${port}" -servername $domain -showcerts
+    exit $LASTEXITCODE
 }
 else {
-    Write-Host "Unknown mode: $mode"
+    Write-Error "Unknown mode: $mode"
     exit 1
 }

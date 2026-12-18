@@ -4,9 +4,9 @@
 set -euo pipefail
 
 usage() {
-    echo "Usage: " >&2
-    echo "ssl-chain-check.sh local <cert.crt> [intermediate.crt]" >&2
-    echo "ssl-chain-check.sh remote <domain> [port]" >&2
+    echo "Usage:" >&2
+    echo "$0 local <cert.crt> [intermediate.crt]" >&2
+    echo "$0 remote <domain> [port]" >&2
     exit 1
 }
 

@@ -1,33 +1,46 @@
-# Outputs the information
+# Outputs the available modes
 Write-Host "(1) detect"
 Write-Host "(2) der-to-pem"
 Write-Host "(3) pem-to-der"
 Write-Host "(4) pem-to-pfx"
 Write-Host "(5) pfx-to-pem"
 
-# While loop to iterate until a correct value is entered
-while($true){
-    # Reads in the mode
-    $mode = Read-Host -Prompt "Please select your mode"
+# Checks that an output path has an existing parent directory
+function Test-OutputFilePath {
+    param([string]$Path)
 
-    # Checks if the input is valid
-    if (($mode -eq 1) -or ($mode -eq 2) -or ($mode -eq 3) -or ($mode -eq 4) -or ($mode -eq 5)) {
+    if ([string]::IsNullOrWhiteSpace($Path)) {
+        return $false
+    }
+
+    $parentPath = Split-Path -Parent $Path
+    if ([string]::IsNullOrWhiteSpace($parentPath)) {
+        $parentPath = "."
+    }
+
+    (Test-Path -LiteralPath $parentPath -PathType Container) -and
+        (-not (Test-Path -LiteralPath $Path -PathType Container))
+}
+
+# Loops until a valid mode is selected
+while ($true) {
+    $mode = Read-Host -Prompt "Please select your mode"
+    if ($mode -in @("1", "2", "3", "4", "5")) {
         break
     }
+
+    Write-Host "Please select a mode from 1 to 5." -ForegroundColor Yellow
 }
 
 # Runs the detect mode
-if ($mode -eq 1) {
-    # Allows the user to enter a file
+if ($mode -eq "1") {
     $file = Read-Host -Prompt "Please enter your file path"
 
-    # Checks for a file
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
         Write-Error "Error: file not found: $file"
         exit 1
     }
 
-    # Checks the type of the key
     if (Select-String -Quiet -LiteralPath $file -Pattern "-----BEGIN ") {
         Write-Output "Likely PEM (ASCII header found)"
     }
@@ -36,113 +49,119 @@ if ($mode -eq 1) {
     }
 }
 
-# Runs the conversion scripts
-if ($mode -eq 2) {
-    # Allows the user to enter a file and an output directory
-    $file = Read-Host -Prompt "Please enter your file path"
-    $out = Read-Host -Prompt "Please enter your output directory"
+# Runs the DER-to-PEM conversion
+if ($mode -eq "2") {
+    $file = Read-Host -Prompt "Please enter your DER certificate path"
+    $out = Read-Host -Prompt "Please enter your output PEM path"
 
-    # Checks for a file
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
         Write-Error "Error: file not found: $file"
         exit 1
     }
 
-    # Checks for a correct file path
-    if (-not (Test-Path -LiteralPath $out -IsValid)) {
-        Write-Error "Error: file not found: $out"
+    if (-not (Test-OutputFilePath -Path $out)) {
+        Write-Error "Error: output path must have an existing parent directory: $out"
         exit 1
     }
 
-    # Runs the conversion
     openssl x509 -inform der -in $file -out $out
+    if ($LASTEXITCODE -ne 0) {
+        exit $LASTEXITCODE
+    }
+
+    Write-Output "Wrote PEM to $out"
 }
 
-if ($mode -eq 3) {
-    # Allows the user to enter a file and an output directory
-    $file = Read-Host -Prompt "Please enter your file path"
-    $out = Read-Host -Prompt "Please enter your output directory"
+# Runs the PEM-to-DER conversion
+if ($mode -eq "3") {
+    $file = Read-Host -Prompt "Please enter your PEM certificate path"
+    $out = Read-Host -Prompt "Please enter your output DER path"
 
-    # Checks for a file
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
         Write-Error "Error: file not found: $file"
         exit 1
     }
 
-    # Checks for a correct file path
-    if (-not (Test-Path -LiteralPath $out -IsValid)) {
-        Write-Error "Error: file not found: $out"
+    if (-not (Test-OutputFilePath -Path $out)) {
+        Write-Error "Error: output path must have an existing parent directory: $out"
         exit 1
     }
 
-    # Runs the conversion
     openssl x509 -outform der -in $file -out $out
+    if ($LASTEXITCODE -ne 0) {
+        exit $LASTEXITCODE
+    }
+
+    Write-Output "Wrote DER to $out"
 }
 
-if ($mode -eq 4) {
-    # Allows the user to enter a file and an output directory
-    $file = Read-Host -Prompt "Please enter your file path"
-    $out = Read-Host -Prompt "Please enter your output directory"
+# Runs the PEM-to-PFX conversion
+if ($mode -eq "4") {
+    $out = Read-Host -Prompt "Please enter your output PFX path"
     $key = Read-Host -Prompt "Please enter your key file"
-    $cert = Read-Host -Prompt "Please enter your cert file"
-    $ca = Read-Host -Prompt "Please enter your cert file"
+    $cert = Read-Host -Prompt "Please enter your certificate file"
+    $ca = Read-Host -Prompt "Please enter your CA bundle path (leave blank if none)"
 
-    # Checks for a file
-    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
-        Write-Error "Error: file not found: $file"
+    if (-not (Test-OutputFilePath -Path $out)) {
+        Write-Error "Error: output path must have an existing parent directory: $out"
         exit 1
     }
 
-    # Checks for a file
-    if (-not (Test-Path -LiteralPath $out -IsValid)) {
-        Write-Error "Error: file not found: $out"
-        exit 1
-    }
-
-    # Checks for a correct file path
     if (-not (Test-Path -LiteralPath $key -PathType Leaf)) {
-        Write-Error "Error: file not found: $key"
+        Write-Error "Error: key file not found: $key"
         exit 1
     }
 
-    # Checks for a correct file path
     if (-not (Test-Path -LiteralPath $cert -PathType Leaf)) {
-        Write-Error "Error: file not found: $cert"
+        Write-Error "Error: certificate file not found: $cert"
         exit 1
     }
 
-    if (-ne ($ca)) {
+    if ($ca -and -not (Test-Path -LiteralPath $ca -PathType Leaf)) {
+        Write-Error "Error: CA bundle not found: $ca"
+        exit 1
+    }
+
+    if ($ca) {
         openssl pkcs12 -export -out $out -inkey $key -in $cert -certfile $ca
-    } else {
+    }
+    else {
         openssl pkcs12 -export -out $out -inkey $key -in $cert
     }
 
-    Write-Host "Wrote PKCS#12 bundle to $out"
+    if ($LASTEXITCODE -ne 0) {
+        exit $LASTEXITCODE
+    }
+
+    Write-Output "Wrote PKCS#12 bundle to $out"
 }
 
-if ($mode -eq 5) {
-    # Allows the user to enter a file and an output directory
-    $in = Read-Host -Prompt "Please enter your file path"
-    $out = Read-Host -Prompt "Please enter your output directory"
-    $extra = Read-Host -Prompt "Please enter your extra"
+# Runs the PFX-to-PEM conversion
+if ($mode -eq "5") {
+    $in = Read-Host -Prompt "Please enter your PFX file path"
+    $out = Read-Host -Prompt "Please enter your output PEM path"
+    $extra = Read-Host -Prompt "Enter --encrypted to encrypt the private key in the PEM output (leave blank for unencrypted)"
 
-    # Checks for a file
     if (-not (Test-Path -LiteralPath $in -PathType Leaf)) {
-        Write-Error "Error: file not found: $file"
+        Write-Error "Error: file not found: $in"
         exit 1
     }
 
-    # Checks for a correct file path
-    if (-not (Test-Path -LiteralPath $out -PathType Leaf)) {
-        Write-Error "Error: file not found: $out"
+    if (-not (Test-OutputFilePath -Path $out)) {
+        Write-Error "Error: output path must have an existing parent directory: $out"
         exit 1
     }
 
     if ($extra -eq "--encrypted") {
         openssl pkcs12 -in $in -out $out
-    } else {
+    }
+    else {
         openssl pkcs12 -in $in -out $out -nodes
     }
 
-    Write-Host "Wrote PEM to $out"
+    if ($LASTEXITCODE -ne 0) {
+        exit $LASTEXITCODE
+    }
+
+    Write-Output "Wrote PEM to $out"
 }

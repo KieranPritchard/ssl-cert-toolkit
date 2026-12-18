@@ -41,8 +41,14 @@ fi
 SERIAL=$(openssl x509 -noout -serial <<< "$LEAF_CERT" | sed 's/^serial=//')
 NOT_AFTER=$(openssl x509 -noout -enddate <<< "$LEAF_CERT" | sed 's/^notAfter=//')
 ISSUER=$(openssl x509 -noout -issuer <<< "$LEAF_CERT" | sed 's/^issuer=//')
-SANS=$(openssl x509 -noout -ext subjectAltName <<< "$LEAF_CERT" \
-  | awk 'NR==2 { gsub(/^[[:space:]]+/, ""); print }')
+if SANS=$(openssl x509 -noout -ext subjectAltName <<< "$LEAF_CERT" 2>/dev/null \
+  | awk 'NR==2 { gsub(/^[[:space:]]+/, ""); print }'); then
+  if [ -z "$SANS" ]; then
+    SANS="No subjectAltName extension found"
+  fi
+else
+  SANS="No subjectAltName extension found"
+fi
 FP_SHA256=$(openssl x509 -noout -fingerprint -sha256 <<< "$LEAF_CERT" | sed 's/^.*Fingerprint=//')
 
 # Outputs the data in the terminal
