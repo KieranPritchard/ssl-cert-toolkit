@@ -49,8 +49,8 @@ if ($mode -eq 2) {
     }
 
     # Checks for a correct file path
-    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
-        Write-Error "Error: file not found: $file"
+    if (-not (Test-Path -LiteralPath $out -IsValid)) {
+        Write-Error "Error: file not found: $out"
         exit 1
     }
 
@@ -70,8 +70,8 @@ if ($mode -eq 3) {
     }
 
     # Checks for a correct file path
-    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
-        Write-Error "Error: file not found: $file"
+    if (-not (Test-Path -LiteralPath $out -IsValid)) {
+        Write-Error "Error: file not found: $out"
         exit 1
     }
 
@@ -93,21 +93,21 @@ if ($mode -eq 4) {
         exit 1
     }
 
-    # Checks for a correct file path
-    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
-        Write-Error "Error: file not found: $file"
+    # Checks for a file
+    if (-not (Test-Path -LiteralPath $out -IsValid)) {
+        Write-Error "Error: file not found: $out"
         exit 1
     }
 
     # Checks for a correct file path
     if (-not (Test-Path -LiteralPath $key -PathType Leaf)) {
-        Write-Error "Error: file not found: $file"
+        Write-Error "Error: file not found: $key"
         exit 1
     }
 
     # Checks for a correct file path
     if (-not (Test-Path -LiteralPath $cert -PathType Leaf)) {
-        Write-Error "Error: file not found: $file"
+        Write-Error "Error: file not found: $cert"
         exit 1
     }
 
@@ -134,7 +134,7 @@ if ($mode -eq 5) {
 
     # Checks for a correct file path
     if (-not (Test-Path -LiteralPath $out -PathType Leaf)) {
-        Write-Error "Error: file not found: $file"
+        Write-Error "Error: file not found: $out"
         exit 1
     }
 
