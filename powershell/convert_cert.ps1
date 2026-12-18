@@ -35,3 +35,25 @@ if ($mode -eq 1) {
         Write-Output "Likely DER or binary format (no -----BEGIN header)"
     }
 }
+
+# Runs the conversion scripts
+if ($mode -eq 2) {
+    # Allows the user to enter a file and an output directory
+    $file = Read-Host -Prompt "Please enter your file path"
+    $out = Read-Host -Prompt "Please enter your output directory"
+
+    # Checks for a file
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+        Write-Error "Error: file not found: $file"
+        exit 1
+    }
+
+    # Checks for a correct file path
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+        Write-Error "Error: file not found: $file"
+        exit 1
+    }
+
+    # Runs the conversion
+    openssl x509 -inform der -in $file -out $out
+}
